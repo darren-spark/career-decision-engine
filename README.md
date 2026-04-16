@@ -2,7 +2,9 @@
 
 A decision engine for college students weighing career paths. Pick any occupation from 360 real Bureau of Labor Statistics entries, compare up to 5 careers side-by-side, and run 3,000 Monte Carlo simulations × 5 years to see the full range of possible outcomes — not just a single fake-precise salary number.
 
-**Live demo:** https://sunny-faun-a7224a.netlify.app/ *(v1 — v2 deploy pending)*
+**Live:** https://career-decision-engine.netlify.app/
+
+*Original v1 (kept as-is):* https://sunny-faun-a7224a.netlify.app/
 
 Built by Darren Smith (Texas State University) with the Claude dev team.
 
