@@ -598,3 +598,23 @@ All 27 pass in 350ms.
 - **AI interpretation panel** — Zane's Phase 3 pitch. The data is now credible enough (802 real BLS occupations, honest salary growth, delay-path modeling) to feed into a Claude API narrative overlay.
 - **URL-based state sharing** — Web Share API or base64-encoded URL state for native mobile sharing.
 - **Error boundaries** — graceful recovery UX for unexpected simulation failures.
+
+---
+
+## 18. Post-Sprint-C Patch — Search Synonyms
+
+**Problem caught in live QA:** typing "professor" returned zero results. BLS titles never say "Professor" — higher-ed faculty are all "[Field] Teachers, Postsecondary." Same gap for "doctor" (BLS says Physician), "attorney" (Lawyer), "coder" (Programmer/Developer).
+
+**Fix:** a small `SYNONYMS` map in [occupation-search.ts](src/lib/occupation-search.ts) expands each query word before substring matching. Exact-title and starts-with scoring unchanged. No new dependency. All 27 tests still pass.
+
+| Vernacular | Expands to | Hits |
+|---|---|---|
+| professor / prof / faculty / lecturer | postsecondary | 40 |
+| doctor / doc / md | physician | 3 |
+| attorney / counsel | lawyer | 1 |
+| coder / dev | programmer, developer | 4 |
+| officer / policeman / policewoman | police | 4 |
+| shrink | psychologist, psychiatrist | — |
+| trucker, realtor, cpa, swe, etc. | (domain BLS terms) | — |
+
+"Cop" was deliberately left out — it false-matches "helicopter" and "copy markers." Shipped as commit `e1441d2`.
