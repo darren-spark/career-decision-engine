@@ -512,3 +512,89 @@ Phase 1 shipped a tool that looked like a product. Phase 1.5 made the product ho
 The model now anchors at Entry-level BLS percentiles by default, translates employment projections into believable salary growth, and lets users see what total compensation actually looks like when pensions and healthcare are in the picture. The archetype scaffolding that helped Phase 1 demo well has been retired in favor of real occupations, a custom-career builder for current-role comparisons, and a rotating sample of 18 popular entry-level jobs that keeps the home page fresh.
 
 Sprint C (Phase 2 proper) takes on the harder modeling work — delayed-earnings paths, expanded BLS coverage, and an automated sanity-check test suite — now that the credibility foundation is solid.
+
+---
+
+## 17. Sprint C — Phase 2: Tests, Delayed Earnings, and BLS Expansion
+
+### C1 — Jordan's Numeric Acceptance Test Suite
+
+Installed vitest + @vitest/coverage-v8. Added `npm test` and `npm run test:watch` scripts.
+
+Wrote `src/lib/simulation.test.ts` with 27 anchor tests across five groups:
+
+| Group | Tests | What it guards |
+|-------|-------|----------------|
+| `deriveSalaryGrowth()` | 7 | Output always 1–5%, specific anchors for Marketing (3.1%), Ops Research (4.8%), Data Science (5.0%), clamping at both ends |
+| `salaryRangeForStage()` | 4 | BLS May 2024 exact percentile values for entry/mid/senior; monotonicity across all stages |
+| Monte Carlo medians | 7 | Seeded (42) simulation medians within ±15% of analytical expected value; stage ordering (mid > entry); year-over-year monotonic growth |
+| Fit score | 2 | Equal weights/scores → exact value; DEVLOG example (scores 8,4,6…9 × weights 10,2…9) → 6.8 |
+| Delayed earnings | 5 | PhD stipend years flat at $24k; post-grad year in career range; med school 5yr total < $100k; delay=0 ≡ no delay (same seed); military delay years exact |
+| Blended mode | 2 | P=1.0 blended within 3% of secured; P=0.0 blended ≈ baseline |
+
+All 27 pass in 350ms.
+
+### C2 — `delayYears` + `delayIncome` Delayed-Earnings Modeling
+
+**The problem:** grad school, med school, PhD, military paths all have years before career salary begins. Previously the model had no way to represent this — a grad-school option just started at Year 1 salary, making it appear more competitive than it really is over a 5-year window.
+
+**Model extension (`types.ts`, `simulation.ts`):**
+- `delayYears?: number` — years before career salary draws begin (0 = immediate)
+- `delayIncome?: number` — flat annual income during the delay (positive = stipend, 0 = no income, negative = net tuition outflow)
+- Simulation loops (secured and blended) now use a lazy-draw pattern: delay years push `delayIncome` to the year array; on the first non-delay year the salary triangular draw happens; subsequent years grow normally
+- RNG sequence is identical to the old code for `delayYears=0` — all 27 existing tests still pass without modification
+
+**UI (`JobCard.tsx`):**
+- "DELAYED START" row with badge showing "N yr delay" and Add/Remove toggle
+- When enabled: 5 quick presets (PhD 4yr $24k stipend, Law school 3yr −$45k, Med school 4yr −$65k, MBA 2yr −$60k, Military 4yr $40k)
+- Years slider (1–4), annual income input (accepts negative for tuition), explanatory copy that updates dynamically
+- Quick summary bar shows delay info when active
+
+**What the chart shows:** delay years appear as flat low/negative income at the start of the timeline, then a visible step-up when career salary kicks in. This is the correct honest visual — a PhD path that pays $24k/yr for 4 years before a $80k data science salary tells the full 5-year story.
+
+### C3 — BLS OES May 2024 Full Dataset (360 → 802 occupations)
+
+**Source:** BLS Occupational Employment and Wage Statistics flat files (May 2024, national estimates). Files provided locally — BLS website blocks automated downloads.
+
+**Import script (`scripts/import-bls.mjs`):**
+- Reads `oe.occupation` → 824 selectable detailed occupations (display_level ≥ 3, selectable = T)
+- Streams `oe.data.0.Current` (317MB), filtering only national all-industry series (`OEUN0000000000000` prefix)
+- Extracts datatypes: 01 (employment), 04 (annual mean), 11–15 (annual p10/p25/p50/p75/p90)
+- Skips occupations with employment < 100 or missing median
+- Maps 6-digit BLS codes to XX-XXXX SOC format
+- Assigns categories from SOC 2-digit major group
+- Sets `employmentGrowthPct` from BLS OOH 2022–32 group-level defaults (Computer/Math 13%, Healthcare Practitioners 9%, Healthcare Support 14%, etc.)
+- Runs in ~1 second
+
+**Result:** 802 occupations across all 22 SOC major groups. Data is May 2024 (one year more current than the previous May 2023 dataset). Wages are 4–15% higher across the board reflecting actual wage growth.
+
+| Category | Old | New |
+|----------|-----|-----|
+| Production | 16 | 104 |
+| Educational Instruction | 33 | 64 |
+| Construction and Extraction | 10 | 59 |
+| Office and Administrative | 20 | 54 |
+| Healthcare Practitioners | 33 | 53 |
+| Installation, Maintenance | 11 | 51 |
+| Transportation | 21 | 50 |
+| **Total** | **360** | **802** |
+
+**Test impact:** 3 exact-match percentile tests updated to BLS 2024 values (Marketing Managers p25 $107,400→$111,210, etc.). All other tests pass unchanged because they use percentage-range assertions, not exact dollar values.
+
+### What shipped in Sprint C
+
+| # | Change | Files |
+|---|--------|-------|
+| 1 | vitest + 27 anchor tests | [simulation.test.ts](src/lib/simulation.test.ts), [vite.config.ts](vite.config.ts), [package.json](package.json) |
+| 2 | `delayYears` / `delayIncome` in Job type | [types.ts](src/types.ts) |
+| 3 | Delayed-earnings simulation loops | [simulation.ts](src/lib/simulation.ts) |
+| 4 | Delayed Path UI with presets | [JobCard.tsx](src/components/JobCard.tsx) |
+| 5 | BLS May 2024 full import (802 occupations) | [occupations.json](src/data/occupations.json) |
+| 6 | BLS import script | [scripts/import-bls.mjs](scripts/import-bls.mjs) |
+
+### Open for Sprint D
+
+- **OOH employment growth per occupation** — the import uses group-level defaults (Computer/Math 13%, etc.). A follow-up pass could map specific OOH projections for the ~200 most commonly searched occupations to give more precise salary growth anchors.
+- **AI interpretation panel** — Zane's Phase 3 pitch. The data is now credible enough (802 real BLS occupations, honest salary growth, delay-path modeling) to feed into a Claude API narrative overlay.
+- **URL-based state sharing** — Web Share API or base64-encoded URL state for native mobile sharing.
+- **Error boundaries** — graceful recovery UX for unexpected simulation failures.

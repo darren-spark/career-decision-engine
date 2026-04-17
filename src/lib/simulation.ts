@@ -112,20 +112,32 @@ export function runSim(
   );
 
   for (const job of jobs) {
+    const jobDelay = job.delayYears ?? 0;
+    const jobDelayIncome = job.delayIncome ?? 0;
+
     // --- Secured simulations (assuming you get the job) ---
     const securedYearValues: number[][] = Array.from({ length: YRS }, () => []);
     const securedTotals: number[] = [];
 
     for (let sim = 0; sim < SIMS; sim++) {
-      let salary = triangularRandom(rng, job.base.lo, job.base.md, job.base.hi);
+      let salary = 0;
+      let salaryDrawn = false;
       let total = 0;
       for (let yr = 0; yr < YRS; yr++) {
-        if (yr > 0) {
-          const growthNoise = normalRandom(rng, job.growthPct / 100, 0.02);
-          salary *= 1 + clamp(growthNoise, -0.1, 0.5);
+        if (yr < jobDelay) {
+          securedYearValues[yr].push(jobDelayIncome);
+          total += jobDelayIncome;
+        } else {
+          if (!salaryDrawn) {
+            salary = triangularRandom(rng, job.base.lo, job.base.md, job.base.hi);
+            salaryDrawn = true;
+          } else {
+            const growthNoise = normalRandom(rng, job.growthPct / 100, 0.02);
+            salary *= 1 + clamp(growthNoise, -0.1, 0.5);
+          }
+          securedYearValues[yr].push(salary);
+          total += salary;
         }
-        securedYearValues[yr].push(salary);
-        total += salary;
       }
       securedTotals.push(total);
     }
@@ -141,21 +153,27 @@ export function runSim(
     for (let sim = 0; sim < SIMS; sim++) {
       const gotJob = rng() < job.probSecure;
       const activeJob = gotJob ? job : baselineJob;
+      const activeDelay = activeJob.delayYears ?? 0;
+      const activeDelayIncome = activeJob.delayIncome ?? 0;
 
-      let salary = triangularRandom(
-        rng,
-        activeJob.base.lo,
-        activeJob.base.md,
-        activeJob.base.hi,
-      );
+      let salary = 0;
+      let salaryDrawn = false;
       let total = 0;
       for (let yr = 0; yr < YRS; yr++) {
-        if (yr > 0) {
-          const growthNoise = normalRandom(rng, activeJob.growthPct / 100, 0.02);
-          salary *= 1 + clamp(growthNoise, -0.1, 0.5);
+        if (yr < activeDelay) {
+          blendedYearValues[yr].push(activeDelayIncome);
+          total += activeDelayIncome;
+        } else {
+          if (!salaryDrawn) {
+            salary = triangularRandom(rng, activeJob.base.lo, activeJob.base.md, activeJob.base.hi);
+            salaryDrawn = true;
+          } else {
+            const growthNoise = normalRandom(rng, activeJob.growthPct / 100, 0.02);
+            salary *= 1 + clamp(growthNoise, -0.1, 0.5);
+          }
+          blendedYearValues[yr].push(salary);
+          total += salary;
         }
-        blendedYearValues[yr].push(salary);
-        total += salary;
       }
       blendedTotals.push(total);
     }

@@ -2,6 +2,14 @@ import { DIMENSIONS } from '../lib/simulation';
 import type { CareerStage, Job } from '../types';
 import { CAREER_STAGES, fmt, salaryRangeForStage } from '../lib/utils';
 
+const DELAY_PRESETS: { label: string; delayYears: number; delayIncome: number }[] = [
+  { label: 'PhD (4yr stipend ~$24k)', delayYears: 4, delayIncome: 24000 },
+  { label: 'Law school (3yr, -$45k/yr)', delayYears: 3, delayIncome: -45000 },
+  { label: 'Med school (4yr, -$65k/yr)', delayYears: 4, delayIncome: -65000 },
+  { label: 'MBA (2yr, -$60k/yr)', delayYears: 2, delayIncome: -60000 },
+  { label: 'Military (4yr, ~$40k)', delayYears: 4, delayIncome: 40000 },
+];
+
 interface Props {
   job: Job;
   onChange: (job: Job) => void;
@@ -30,6 +38,26 @@ export default function JobCard({ job, onChange, onRemove, canRemove }: Props) {
   };
 
   const currentStage: CareerStage = job.stage ?? 'entry';
+  const hasDelay = (job.delayYears ?? 0) > 0;
+
+  const toggleDelay = () => {
+    const next = structuredClone(job);
+    if (hasDelay) {
+      next.delayYears = 0;
+      next.delayIncome = 0;
+    } else {
+      next.delayYears = 2;
+      next.delayIncome = 0;
+    }
+    onChange(next);
+  };
+
+  const applyPreset = (preset: typeof DELAY_PRESETS[number]) => {
+    const next = structuredClone(job);
+    next.delayYears = preset.delayYears;
+    next.delayIncome = preset.delayIncome;
+    onChange(next);
+  };
 
   return (
     <div className="bg-white rounded-xl border border-slate-200 shadow-sm overflow-hidden">
@@ -190,6 +218,94 @@ export default function JobCard({ job, onChange, onRemove, canRemove }: Props) {
           </div>
         </label>
 
+        {/* Delayed Path */}
+        <div className="mb-4">
+          <div className="flex items-center justify-between mb-2">
+            <div className="flex items-center gap-2">
+              <span className="text-xs font-medium text-slate-500 uppercase tracking-wide">Delayed Start</span>
+              {hasDelay && (
+                <span className="text-xs px-2 py-0.5 bg-amber-100 text-amber-700 rounded-full font-medium">
+                  {job.delayYears} yr delay
+                </span>
+              )}
+            </div>
+            <button
+              type="button"
+              onClick={toggleDelay}
+              className={`text-xs px-3 py-1 rounded-full font-medium transition-colors ${
+                hasDelay
+                  ? 'bg-amber-100 text-amber-700 hover:bg-amber-200'
+                  : 'bg-slate-100 text-slate-500 hover:bg-slate-200'
+              }`}
+            >
+              {hasDelay ? 'Remove delay' : 'Add delayed start'}
+            </button>
+          </div>
+
+          {hasDelay && (
+            <div className="bg-amber-50 border border-amber-100 rounded-lg p-3 space-y-3">
+              {/* Quick presets */}
+              <div>
+                <span className="text-[11px] font-medium text-slate-500 uppercase tracking-wide block mb-1.5">Quick presets</span>
+                <div className="flex flex-wrap gap-1.5">
+                  {DELAY_PRESETS.map(p => (
+                    <button
+                      key={p.label}
+                      type="button"
+                      onClick={() => applyPreset(p)}
+                      className="text-xs px-2 py-1 bg-white border border-amber-200 rounded-md text-amber-800 hover:bg-amber-100 transition-colors"
+                    >
+                      {p.label}
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              {/* Delay years slider */}
+              <label className="block">
+                <span className="text-xs font-medium text-slate-600">Years before salary begins</span>
+                <div className="flex items-center gap-3 mt-1">
+                  <input
+                    type="range"
+                    min="1"
+                    max="4"
+                    value={job.delayYears ?? 1}
+                    onChange={e => set('delayYears', +e.target.value)}
+                    className="flex-1"
+                    aria-label="Delay years"
+                  />
+                  <span className="text-sm font-bold text-amber-700 w-14 text-right">
+                    {job.delayYears} yr{(job.delayYears ?? 1) !== 1 ? 's' : ''}
+                  </span>
+                </div>
+              </label>
+
+              {/* Delay income */}
+              <label className="block">
+                <span className="text-xs font-medium text-slate-600">Annual income during delay</span>
+                <p className="text-[11px] text-slate-400 mt-0.5">
+                  Stipend/fellowship = positive · Self-funded with no income = 0 · Net tuition cost = negative
+                </p>
+                <div className="relative mt-1">
+                  <span className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400 text-sm">$</span>
+                  <input
+                    type="number"
+                    step="1000"
+                    value={job.delayIncome ?? 0}
+                    onChange={e => set('delayIncome', +e.target.value)}
+                    className="w-full pl-7 pr-2 py-2 bg-white border border-amber-200 rounded-lg text-sm font-medium focus:border-amber-500 focus:ring-2 focus:ring-amber-500/10 outline-none"
+                    aria-label="Annual income during delay"
+                  />
+                </div>
+              </label>
+
+              <p className="text-[11px] text-slate-400">
+                The chart shows delay-period income for years 1–{job.delayYears}. Career salary (drawn from your range above) kicks in at year {(job.delayYears ?? 1) + 1}.
+              </p>
+            </div>
+          )}
+        </div>
+
         {/* Dimension scores */}
         <details className="group">
           <summary className="text-sm font-semibold text-indigo-600 cursor-pointer flex items-center gap-1 hover:text-indigo-700">
@@ -221,12 +337,17 @@ export default function JobCard({ job, onChange, onRemove, canRemove }: Props) {
         </details>
 
         {/* Quick summary */}
-        <div className="mt-4 pt-3 border-t border-slate-100 flex items-center gap-4 text-sm text-slate-500">
+        <div className="mt-4 pt-3 border-t border-slate-100 flex flex-wrap items-center gap-4 text-sm text-slate-500">
           <span>Base: <strong className="text-slate-700">{fmt(job.base.md)}</strong></span>
           <span>Growth: <strong className="text-slate-700">{job.growthPct}%/yr</strong></span>
           <span>Odds: <strong className={job.probSecure >= 0.5 ? 'text-emerald-600' : job.probSecure >= 0.2 ? 'text-amber-600' : 'text-rose-600'}>
             {Math.round(job.probSecure * 100)}%
           </strong></span>
+          {hasDelay && (
+            <span className="text-amber-600">
+              Delay: <strong>{job.delayYears} yr @ {fmt(job.delayIncome ?? 0)}/yr</strong>
+            </span>
+          )}
         </div>
       </div>
     </div>

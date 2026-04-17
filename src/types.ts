@@ -56,6 +56,17 @@ export interface Job {
    * Government ~1.3–1.4, Corporate ~1.2, Freelance/1099 ~0.85.
    */
   benefitsMultiplier?: number;
+  /**
+   * Years before the career salary begins. During this window the simulation
+   * uses `delayIncome` as flat annual earnings (e.g. a PhD stipend or net
+   * tuition cost). 0 = immediate start (default).
+   */
+  delayYears?: number;
+  /**
+   * Annual income during the delay period. Positive = stipend/fellowship.
+   * Zero = self-funded with no income. Negative = net tuition outflow.
+   */
+  delayIncome?: number;
   scores: Record<string, number>;
 }
 
