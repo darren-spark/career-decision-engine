@@ -1,6 +1,6 @@
 import { DIMENSIONS } from '../lib/simulation';
-import type { Job } from '../types';
-import { fmt } from '../lib/utils';
+import type { CareerStage, Job } from '../types';
+import { CAREER_STAGES, fmt, salaryRangeForStage } from '../lib/utils';
 
 interface Props {
   job: Job;
@@ -20,6 +20,16 @@ export default function JobCard({ job, onChange, onRemove, canRemove }: Props) {
     obj[keys[keys.length - 1]] = val;
     onChange(next);
   };
+
+  const setStage = (stage: CareerStage) => {
+    if (!job.occupation) return;
+    const next = structuredClone(job);
+    next.stage = stage;
+    next.base = salaryRangeForStage(job.occupation, stage);
+    onChange(next);
+  };
+
+  const currentStage: CareerStage = job.stage ?? 'entry';
 
   return (
     <div className="bg-white rounded-xl border border-slate-200 shadow-sm overflow-hidden">
@@ -63,6 +73,40 @@ export default function JobCard({ job, onChange, onRemove, canRemove }: Props) {
           </div>
         )}
 
+        {/* Career stage selector — only for BLS-backed jobs */}
+        {job.occupation && (
+          <div className="mb-4">
+            <div className="flex items-baseline justify-between mb-1.5">
+              <span className="text-xs font-medium text-slate-500 uppercase tracking-wide">Career Stage</span>
+              <span className="text-xs text-slate-400">
+                Anchors salary to BLS percentiles
+              </span>
+            </div>
+            <div className="inline-flex rounded-lg bg-slate-100 p-1 w-full" role="group" aria-label="Career stage">
+              {CAREER_STAGES.map(s => {
+                const active = currentStage === s.key;
+                return (
+                  <button
+                    key={s.key}
+                    type="button"
+                    onClick={() => setStage(s.key)}
+                    className={`flex-1 px-3 py-1.5 rounded-md text-sm font-semibold transition-colors ${
+                      active ? 'bg-white text-indigo-700 shadow-sm' : 'text-slate-500 hover:text-slate-700'
+                    }`}
+                    title={s.hint}
+                    aria-pressed={active}
+                  >
+                    {s.label}
+                  </button>
+                );
+              })}
+            </div>
+            <p className="text-xs text-slate-400 mt-1.5">
+              {CAREER_STAGES.find(s => s.key === currentStage)?.hint}
+            </p>
+          </div>
+        )}
+
         {/* Salary inputs */}
         <div className="grid grid-cols-3 gap-3 mb-4">
           {[
@@ -89,7 +133,7 @@ export default function JobCard({ job, onChange, onRemove, canRemove }: Props) {
         {/* Growth & Probability */}
         <div className="grid grid-cols-2 gap-3 mb-4">
           <label className="block">
-            <span className="text-xs font-medium text-slate-500 uppercase tracking-wide">Annual Growth %</span>
+            <span className="text-xs font-medium text-slate-500 uppercase tracking-wide">Annual Salary Growth %</span>
             <input
               type="number"
               step="0.5"
@@ -97,6 +141,11 @@ export default function JobCard({ job, onChange, onRemove, canRemove }: Props) {
               onChange={e => set('growthPct', +e.target.value)}
               className="w-full mt-1 px-3 py-2.5 bg-slate-50 border border-slate-200 rounded-lg text-sm font-medium focus:border-indigo-500 focus:ring-2 focus:ring-indigo-500/10 outline-none"
             />
+            {job.occupation && (
+              <span className="text-[11px] text-slate-400 mt-1 block">
+                BLS projects {job.occupation.employmentGrowthPct}% job growth for this field over 10 years
+              </span>
+            )}
           </label>
           <label className="block">
             <span className="text-xs font-medium text-slate-500 uppercase tracking-wide">Chance of Landing (0–100%)</span>
@@ -115,6 +164,31 @@ export default function JobCard({ job, onChange, onRemove, canRemove }: Props) {
             </div>
           </label>
         </div>
+
+        {/* Benefits multiplier — drives the Total Comp toggle in Rankings/Simulate */}
+        <label className="block mb-4">
+          <div className="flex items-baseline justify-between">
+            <span className="text-xs font-medium text-slate-500 uppercase tracking-wide">Benefits Multiplier</span>
+            <span className="text-xs text-slate-400">
+              {`1.0 = base only · Gov ≈ 1.3 · Corporate ≈ 1.2 · Freelance ≈ 0.85`}
+            </span>
+          </div>
+          <div className="flex items-center gap-3 mt-1">
+            <input
+              type="range"
+              min="80"
+              max="160"
+              step="1"
+              value={Math.round((job.benefitsMultiplier ?? 1.0) * 100)}
+              onChange={e => set('benefitsMultiplier', +e.target.value / 100)}
+              className="flex-1"
+              aria-label="Benefits multiplier"
+            />
+            <span className="text-sm font-semibold text-slate-700 w-14 text-right">
+              {((job.benefitsMultiplier ?? 1.0)).toFixed(2)}×
+            </span>
+          </div>
+        </label>
 
         {/* Dimension scores */}
         <details className="group">

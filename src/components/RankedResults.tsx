@@ -1,30 +1,54 @@
 import { useMemo, useState } from 'react';
-import type { Job, SimResults, SimMode } from '../types';
+import type { CompView, Job, SimResults, SimMode } from '../types';
 import { fmt, fmtK } from '../lib/utils';
 import ModeToggle from './ModeToggle';
+import CompToggle from './CompToggle';
 
 interface Props {
   jobs: Job[];
   results: SimResults;
   mode: SimMode;
   onModeChange: (mode: SimMode) => void;
+  compView: CompView;
+  onCompViewChange: (view: CompView) => void;
   baselineJob: Job;
 }
 
-export default function RankedResults({ jobs, results, mode, onModeChange, baselineJob }: Props) {
+/** Scale a base-salary figure by the job's benefits multiplier when Total Comp is active. */
+function scaled(job: Job, n: number, compView: CompView): number {
+  if (compView === 'base') return n;
+  return n * (job.benefitsMultiplier ?? 1);
+}
+
+export default function RankedResults({
+  jobs,
+  results,
+  mode,
+  onModeChange,
+  compView,
+  onCompViewChange,
+  baselineJob,
+}: Props) {
   const [expanded, setExpanded] = useState<string | null>(null);
 
   const ranked = useMemo(() => {
     const view = (r: SimResults[string]) => mode === 'secured' ? r.secured : r.blended;
-    const baseMed = view(results[baselineJob.id]).tS.p50;
+    const baseMed = scaled(baselineJob, view(results[baselineJob.id]).tS.p50, compView);
     return jobs.map(job => {
       const r = results[job.id];
       const d = view(r);
-      const sh = d.tS.std > 0 ? (d.tS.p50 - baseMed) / d.tS.std : 0;
-      const comp = r.fit * 0.4 + (d.tS.p50 / 10000) * 0.3 + sh * 20 * 0.3;
+      const med = scaled(job, d.tS.p50, compView);
+      const std = scaled(job, d.tS.std, compView);
+      const sh = std > 0 ? (med - baseMed) / std : 0;
+      const comp = r.fit * 0.4 + (med / 10000) * 0.3 + sh * 20 * 0.3;
       return { job, r, d, sh, comp };
-    }).sort((a, b) => b.comp - a.comp);
-  }, [jobs, results, mode, baselineJob]);
+    }).sort((a, b) => {
+      // Primary sort: Fit (the headline score we show).
+      // Tiebreaker: composite income + risk-adjusted edge.
+      if (Math.abs(b.r.fit - a.r.fit) > 0.05) return b.r.fit - a.r.fit;
+      return b.comp - a.comp;
+    });
+  }, [jobs, results, mode, compView, baselineJob]);
 
   const medals = ['🥇', '🥈', '🥉'];
 
@@ -32,8 +56,11 @@ export default function RankedResults({ jobs, results, mode, onModeChange, basel
     <div className="space-y-4">
       <ModeToggle mode={mode} onChange={onModeChange} baselineName={baselineJob.name} />
 
-      <div className="text-xs font-semibold text-slate-400 uppercase tracking-widest">
-        Ranked by Fit × Income × Risk-Adjusted Edge
+      <div className="flex items-center justify-between flex-wrap gap-2">
+        <div className="text-xs font-semibold text-slate-400 uppercase tracking-widest">
+          Ranked by Fit · Ties broken by Income & Risk-Adjusted Edge
+        </div>
+        <CompToggle view={compView} onChange={onCompViewChange} />
       </div>
 
       <div className="space-y-3">
@@ -60,24 +87,28 @@ export default function RankedResults({ jobs, results, mode, onModeChange, basel
                       )}
                     </div>
                     <div className="text-sm text-slate-500">
-                      Base {fmtK(job.base.md)} · Growth {job.growthPct}%/yr · P(land) {Math.round(job.probSecure * 100)}%
+                      {compView === 'total' ? 'Total comp' : 'Base'} {fmtK(scaled(job, job.base.md, compView))} · Growth {job.growthPct}%/yr · {Math.round(job.probSecure * 100)}% chance you land it
+                      {compView === 'total' && job.benefitsMultiplier && job.benefitsMultiplier !== 1 && (
+                        <span className="text-slate-400"> · {job.benefitsMultiplier.toFixed(2)}× benefits</span>
+                      )}
                     </div>
                   </div>
                   <div className="text-right shrink-0">
-                    <div className="text-2xl font-bold" style={{ color: job.color }}>
-                      {r.fit.toFixed(0)}
+                    <div className="text-2xl font-bold leading-none" style={{ color: job.color }}>
+                      {r.fit.toFixed(1)}
+                      <span className="text-sm font-medium text-slate-400">/10</span>
                     </div>
-                    <div className="text-xs text-slate-400 uppercase">Fit Score</div>
+                    <div className="text-[10px] text-slate-400 uppercase tracking-wide mt-1">Fit Score</div>
                   </div>
                 </div>
 
                 {/* Stats row */}
                 <div className="grid grid-cols-4 gap-2 mt-3">
                   {[
-                    { label: 'P(LAND)', value: `${Math.round(job.probSecure * 100)}%`, color: job.probSecure >= 0.5 ? '#10b981' : job.probSecure >= 0.2 ? '#f59e0b' : '#ef4444' },
-                    { label: 'YR 3 MED', value: fmtK(d.yS[2].p50) },
-                    { label: '5YR TOTAL', value: fmt(d.tS.p50), color: '#10b981' },
-                    { label: '10–90 %', value: `${fmtK(d.tS.p10)}–${fmtK(d.tS.p90)}` },
+                    { label: 'CHANCE YOU LAND IT', value: `${Math.round(job.probSecure * 100)}%`, color: job.probSecure >= 0.5 ? '#10b981' : job.probSecure >= 0.2 ? '#f59e0b' : '#ef4444' },
+                    { label: 'YR 3 MED', value: fmtK(scaled(job, d.yS[2].p50, compView)) },
+                    { label: '5YR TOTAL', value: fmt(scaled(job, d.tS.p50, compView)), color: '#10b981' },
+                    { label: '10–90 %', value: `${fmtK(scaled(job, d.tS.p10, compView))}–${fmtK(scaled(job, d.tS.p90, compView))}` },
                   ].map((stat, j) => (
                     <div key={j} className="bg-slate-50 rounded-lg px-2 py-1.5 text-center">
                       <div className="text-[10px] text-slate-400 uppercase font-medium">{stat.label}</div>
@@ -94,19 +125,19 @@ export default function RankedResults({ jobs, results, mode, onModeChange, basel
                       <div className="bg-emerald-50 rounded-lg p-3 border border-emerald-100">
                         <div className="text-xs font-bold text-emerald-700 mb-2">IF I GET IT</div>
                         <div className="text-xs text-slate-500">Median 5yr:</div>
-                        <div className="text-lg font-bold text-emerald-700">{fmt(r.secured.tS.p50)}</div>
+                        <div className="text-lg font-bold text-emerald-700">{fmt(scaled(job, r.secured.tS.p50, compView))}</div>
                         <div className="text-xs mt-1">
-                          <span className="text-slate-400">Yr3:</span> <strong>{fmtK(r.secured.yS[2].p50)}</strong>
-                          <span className="text-slate-400 ml-2">Yr5:</span> <strong>{fmtK(r.secured.yS[4].p50)}</strong>
+                          <span className="text-slate-400">Yr3:</span> <strong>{fmtK(scaled(job, r.secured.yS[2].p50, compView))}</strong>
+                          <span className="text-slate-400 ml-2">Yr5:</span> <strong>{fmtK(scaled(job, r.secured.yS[4].p50, compView))}</strong>
                         </div>
                       </div>
                       <div className="bg-indigo-50 rounded-lg p-3 border border-indigo-100">
                         <div className="text-xs font-bold text-indigo-700 mb-2">EXPECTED VALUE</div>
                         <div className="text-xs text-slate-500">Median 5yr:</div>
-                        <div className="text-lg font-bold text-indigo-700">{fmt(r.blended.tS.p50)}</div>
+                        <div className="text-lg font-bold text-indigo-700">{fmt(scaled(job, r.blended.tS.p50, compView))}</div>
                         <div className="text-xs mt-1">
-                          <span className="text-slate-400">Yr3:</span> <strong>{fmtK(r.blended.yS[2].p50)}</strong>
-                          <span className="text-slate-400 ml-2">Yr5:</span> <strong>{fmtK(r.blended.yS[4].p50)}</strong>
+                          <span className="text-slate-400">Yr3:</span> <strong>{fmtK(scaled(job, r.blended.yS[2].p50, compView))}</strong>
+                          <span className="text-slate-400 ml-2">Yr5:</span> <strong>{fmtK(scaled(job, r.blended.yS[4].p50, compView))}</strong>
                         </div>
                       </div>
                     </div>
@@ -118,7 +149,7 @@ export default function RankedResults({ jobs, results, mode, onModeChange, basel
                         {d.yS.map((s, y) => (
                           <div key={y} className="flex-1 bg-slate-50 rounded-lg py-1.5 text-center">
                             <div className="text-[10px] text-slate-400">Y{y + 1}</div>
-                            <div className="text-sm font-bold">{fmtK(s.p50)}</div>
+                            <div className="text-sm font-bold">{fmtK(scaled(job, s.p50, compView))}</div>
                           </div>
                         ))}
                       </div>

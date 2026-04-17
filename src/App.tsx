@@ -1,6 +1,7 @@
 import { useState, useMemo, useEffect, useCallback } from 'react';
-import type { Job, SimMode, TabId } from './types';
+import type { CompView, Job, SimMode, TabId } from './types';
 import { DIMENSIONS, SIMS, YRS, runSim } from './lib/simulation';
+import { MAX_JOBS } from './lib/utils';
 import { saveState, loadState } from './lib/storage';
 import ProgressSteps from './components/ui/ProgressSteps';
 import SearchTab from './components/SearchTab';
@@ -22,6 +23,7 @@ function App() {
   const [tab, setTab] = useState<TabId>('search');
   const [visible, setVisible] = useState<string[]>([]);
   const [mode, setMode] = useState<SimMode>('secured');
+  const [compView, setCompView] = useState<CompView>('base');
 
   // Keep visible in sync with jobs
   useEffect(() => {
@@ -52,7 +54,7 @@ function App() {
 
   const addJob = useCallback((job: Job) => {
     setJobs(prev => {
-      if (prev.length >= 5) return prev;
+      if (prev.length >= MAX_JOBS) return prev;
       return [...prev, job];
     });
   }, []);
@@ -115,6 +117,7 @@ function App() {
           <SearchTab
             jobs={jobs}
             onAddJob={addJob}
+            onRemoveJob={removeJob}
             onNavigate={setTab}
           />
         )}
@@ -124,7 +127,7 @@ function App() {
           <div className="space-y-4">
             <div className="flex items-center justify-between">
               <h2 className="text-lg font-bold text-slate-900">Customize Your Careers</h2>
-              <span className="text-sm text-slate-400">{jobs.length}/5 careers</span>
+              <span className="text-sm text-slate-400">{jobs.length}/{MAX_JOBS} careers</span>
             </div>
             {jobs.map(job => (
               <JobCard
@@ -153,6 +156,8 @@ function App() {
             results={results}
             mode={mode}
             onModeChange={setMode}
+            compView={compView}
+            onCompViewChange={setCompView}
             baselineJob={baselineJob}
           />
         )}
@@ -164,6 +169,8 @@ function App() {
             results={results}
             mode={mode}
             onModeChange={setMode}
+            compView={compView}
+            onCompViewChange={setCompView}
             visible={visible}
             onToggleVisible={toggleVisible}
             baselineJob={baselineJob}

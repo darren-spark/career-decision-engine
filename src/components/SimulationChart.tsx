@@ -3,16 +3,19 @@ import {
   AreaChart, Area, XAxis, YAxis, CartesianGrid, Tooltip,
   ResponsiveContainer, BarChart, Bar, Cell
 } from 'recharts';
-import type { Job, SimResults, SimMode, ViewData } from '../types';
+import type { CompView, Job, SimResults, SimMode, ViewData } from '../types';
 import { YRS } from '../lib/simulation';
 import { fmt, fmtK } from '../lib/utils';
 import ModeToggle from './ModeToggle';
+import CompToggle from './CompToggle';
 
 interface Props {
   jobs: Job[];
   results: SimResults;
   mode: SimMode;
   onModeChange: (mode: SimMode) => void;
+  compView: CompView;
+  onCompViewChange: (view: CompView) => void;
   visible: string[];
   onToggleVisible: (id: string) => void;
   baselineJob: Job;
@@ -20,7 +23,13 @@ interface Props {
   seed: number;
 }
 
-function IncomeChart({ jobs, results, mode, visible }: { jobs: Job[], results: SimResults, mode: SimMode, visible: string[] }) {
+/** Scale a base-salary figure by the job's benefits multiplier when Total Comp is active. */
+function scaled(job: Job, n: number, compView: CompView): number {
+  if (compView === 'base') return n;
+  return n * (job.benefitsMultiplier ?? 1);
+}
+
+function IncomeChart({ jobs, results, mode, compView, visible }: { jobs: Job[], results: SimResults, mode: SimMode, compView: CompView, visible: string[] }) {
   const view = (r: SimResults[string]): ViewData => mode === 'secured' ? r.secured : r.blended;
 
   const chartData = useMemo(() => {
@@ -28,13 +37,13 @@ function IncomeChart({ jobs, results, mode, visible }: { jobs: Job[], results: S
       const point: Record<string, unknown> = { year: `Year ${y + 1}` };
       jobs.filter(j => visible.includes(j.id)).forEach(j => {
         const d = view(results[j.id]);
-        point[`${j.id}_p50`] = Math.round(d.yS[y].p50);
-        point[`${j.id}_p25`] = Math.round(d.yS[y].p25);
-        point[`${j.id}_p75`] = Math.round(d.yS[y].p75);
+        point[`${j.id}_p50`] = Math.round(scaled(j, d.yS[y].p50, compView));
+        point[`${j.id}_p25`] = Math.round(scaled(j, d.yS[y].p25, compView));
+        point[`${j.id}_p75`] = Math.round(scaled(j, d.yS[y].p75, compView));
       });
       return point;
     });
-  }, [jobs, results, mode, visible]);
+  }, [jobs, results, mode, compView, visible]);
 
   const visibleJobs = jobs.filter(j => visible.includes(j.id));
 
@@ -84,12 +93,13 @@ function IncomeChart({ jobs, results, mode, visible }: { jobs: Job[], results: S
   );
 }
 
-function HistogramCard({ job, result, mode }: { job: Job, result: SimResults[string], mode: SimMode }) {
+function HistogramCard({ job, result, mode, compView }: { job: Job, result: SimResults[string], mode: SimMode, compView: CompView }) {
   const d = mode === 'secured' ? result.secured : result.blended;
+  const mult = compView === 'total' ? (job.benefitsMultiplier ?? 1) : 1;
   const histData = d.hist.map((count, i) => ({
-    range: fmtK(d.hLo + i * d.bSz),
+    range: fmtK((d.hLo + i * d.bSz) * mult),
     count,
-    value: d.hLo + i * d.bSz + d.bSz / 2,
+    value: (d.hLo + i * d.bSz + d.bSz / 2) * mult,
   }));
 
   return (
@@ -98,15 +108,15 @@ function HistogramCard({ job, result, mode }: { job: Job, result: SimResults[str
       <div className="p-4">
         <div className="flex items-baseline justify-between mb-1">
           <span className="font-bold text-slate-900">{job.name}</span>
-          <span className="text-sm text-slate-400">p(land): {Math.round(job.probSecure * 100)}%</span>
+          <span className="text-sm text-slate-400">{Math.round(job.probSecure * 100)}% chance you land it</span>
         </div>
 
         <div className="flex gap-4 flex-wrap mb-3">
           {[
-            { label: 'MEDIAN', value: fmt(d.tS.p50), color: job.color, big: true },
-            { label: 'MEAN', value: fmt(d.tS.mean) },
-            { label: '10th', value: fmt(d.tS.p10), color: '#ef4444' },
-            { label: '90th', value: fmt(d.tS.p90), color: '#10b981' },
+            { label: 'MEDIAN', value: fmt(scaled(job, d.tS.p50, compView)), color: job.color, big: true },
+            { label: 'MEAN', value: fmt(scaled(job, d.tS.mean, compView)) },
+            { label: '10th', value: fmt(scaled(job, d.tS.p10, compView)), color: '#ef4444' },
+            { label: '90th', value: fmt(scaled(job, d.tS.p90, compView)), color: '#10b981' },
           ].map((s, i) => (
             <div key={i}>
               <div className="text-[10px] text-slate-400 uppercase font-medium">{s.label}</div>
@@ -134,7 +144,7 @@ function HistogramCard({ job, result, mode }: { job: Job, result: SimResults[str
           {d.yS.map((s, y) => (
             <div key={y} className="flex-1 bg-slate-50 rounded-lg py-1 text-center">
               <div className="text-[10px] text-slate-400">Y{y + 1}</div>
-              <div className="text-sm font-bold">{fmtK(s.p50)}</div>
+              <div className="text-sm font-bold">{fmtK(scaled(job, s.p50, compView))}</div>
             </div>
           ))}
         </div>
@@ -143,7 +153,7 @@ function HistogramCard({ job, result, mode }: { job: Job, result: SimResults[str
   );
 }
 
-export default function SimulationView({ jobs, results, mode, onModeChange, visible, onToggleVisible, baselineJob, onReseed, seed }: Props) {
+export default function SimulationView({ jobs, results, mode, onModeChange, compView, onCompViewChange, visible, onToggleVisible, baselineJob, onReseed, seed }: Props) {
   return (
     <div className="space-y-4">
       <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
@@ -154,6 +164,10 @@ export default function SimulationView({ jobs, results, mode, onModeChange, visi
         >
           🎲 Re-roll dice (Seed #{seed})
         </button>
+      </div>
+
+      <div className="flex justify-end">
+        <CompToggle view={compView} onChange={onCompViewChange} />
       </div>
 
       {/* Job toggles */}
@@ -178,15 +192,16 @@ export default function SimulationView({ jobs, results, mode, onModeChange, visi
       <div className="bg-white rounded-xl border border-slate-200 shadow-sm p-4">
         <h3 className="font-bold text-slate-900 mb-1">
           Annual Income — {mode === 'secured' ? 'If Secured' : 'Probability-Weighted'}
+          {compView === 'total' && <span className="text-sm font-normal text-slate-400 ml-2">· Total comp</span>}
         </h3>
         <p className="text-sm text-slate-400 mb-3">Line = median · Band = 25th–75th percentile</p>
-        <IncomeChart jobs={jobs} results={results} mode={mode} visible={visible} />
+        <IncomeChart jobs={jobs} results={results} mode={mode} compView={compView} visible={visible} />
       </div>
 
       {/* Per-job histograms */}
       <div className="space-y-3">
         {jobs.filter(j => visible.includes(j.id)).map(job => (
-          <HistogramCard key={job.id} job={job} result={results[job.id]} mode={mode} />
+          <HistogramCard key={job.id} job={job} result={results[job.id]} mode={mode} compView={compView} />
         ))}
       </div>
     </div>
