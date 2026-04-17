@@ -3,10 +3,49 @@ import occupations from '../data/occupations.json';
 
 const allOccupations = occupations as Occupation[];
 
+// Vernacular → BLS terminology. BLS titles are consistent but don't match how
+// people actually talk about jobs. Each key is expanded to include its values
+// when checking whether a word appears in a title.
+const SYNONYMS: Record<string, string[]> = {
+  professor: ['postsecondary'],
+  professors: ['postsecondary'],
+  prof: ['postsecondary'],
+  faculty: ['postsecondary'],
+  lecturer: ['postsecondary'],
+  academic: ['postsecondary'],
+  doctor: ['physician'],
+  doc: ['physician'],
+  md: ['physician'],
+  attorney: ['lawyer'],
+  attorneys: ['lawyer'],
+  counsel: ['lawyer'],
+  coder: ['programmer', 'developer'],
+  coders: ['programmer', 'developer'],
+  dev: ['developer'],
+  swe: ['software'],
+  policeman: ['police'],
+  policewoman: ['police'],
+  officer: ['police'],
+  shrink: ['psychologist', 'psychiatrist'],
+  therapist: ['therapist', 'counselor'],
+  trucker: ['truck driver'],
+  truckers: ['truck driver'],
+  realtor: ['real estate'],
+  cpa: ['accountant', 'auditor'],
+  accountant: ['accountant', 'auditor'],
+};
+
+const expand = (word: string): string[] => [word, ...(SYNONYMS[word] ?? [])];
+
+const titleHas = (title: string, word: string): boolean =>
+  expand(word).some((term) => title.includes(term));
+
 /**
  * Fuzzy search over BLS occupation data.
  * Ranks results: exact match > starts with > contains.
- * Ties are broken by employment count (more common jobs rank higher).
+ * Word matches are expanded via SYNONYMS so vernacular queries ("professor",
+ * "doctor", "attorney") hit the BLS titles ("Postsecondary Teachers",
+ * "Physicians", "Lawyers"). Ties are broken by employment count.
  */
 export function searchOccupations(query: string, limit: number = 10): Occupation[] {
   if (!query.trim()) return [];
@@ -29,12 +68,12 @@ export function searchOccupations(query: string, limit: number = 10): Occupation
     else if (title.startsWith(q)) {
       score = 80;
     }
-    // All query words appear in the title
-    else if (words.every((w) => title.includes(w))) {
+    // All query words (or their synonyms) appear in the title
+    else if (words.every((w) => titleHas(title, w))) {
       score = 60;
     }
-    // Any query word appears in the title
-    else if (words.some((w) => title.includes(w))) {
+    // Any query word (or its synonyms) appears in the title
+    else if (words.some((w) => titleHas(title, w))) {
       score = 40;
     }
     // No match
