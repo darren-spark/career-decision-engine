@@ -6,7 +6,7 @@ A decision engine for college students weighing career paths. Pick any occupatio
 
 *Original v1 (kept as-is):* https://sunny-faun-a7224a.netlify.app/
 
-Built by Darren Smith (Texas State University) with the Claude dev team.
+Built by Darren Smith with the Claude dev team.
 
 ---
 

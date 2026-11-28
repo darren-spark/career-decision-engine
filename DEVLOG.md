@@ -1,6 +1,6 @@
 # Career Monte Carlo Simulator v2 — Development Log
 
-**Author:** Darren Smith (Texas State University) with Claude Dev Team
+**Author:** Darren Smith with Claude Dev Team
 **Date:** April 15–16, 2026
 **Repo:** career-monte-carlo
 **Phase:** 1 of 3 — "The Wow Update"
